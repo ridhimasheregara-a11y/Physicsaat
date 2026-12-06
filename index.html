@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Heisenberg Uncertainty Lab</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Space Grotesk', sans-serif;
+      background-color: #050811;
+      background-image:
+        radial-gradient(circle at 15% 15%, rgba(6, 182, 212, 0.14), transparent 38%),
+        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.11), transparent 40%),
+        radial-gradient(circle at 50% 95%, rgba(99, 102, 241, 0.12), transparent 45%),
+        linear-gradient(rgba(148, 163, 184, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(148, 163, 184, 0.03) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .glass-panel {
+      background: rgba(11, 17, 32, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.75), inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
+    }
+    .sub-card {
+      background: rgba(6, 10, 20, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      transition: border-color 0.2s ease, transform 0.2s ease;
+    }
+    .sub-card:hover {
+      border-color: rgba(56, 189, 248, 0.3);
+    }
+  </style>
+</head>
+<body class="text-slate-100 min-h-screen flex items-center justify-center p-4 sm:p-8">
+
+  <div class="max-w-6xl w-full glass-panel rounded-3xl p-6 sm:p-10 space-y-7">
+
+    <!-- Top Navigation / Status Header -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-800/80 pb-6">
+      <div class="space-y-1.5">
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-medium tracking-wide">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></span>
+          QUANTUM WAVE-PACKET LABORATORY
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight bg-gradient-to-r from-white via-cyan-200 to-emerald-300 bg-clip-text text-transparent">
+          Heisenberg Uncertainty Simulator
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-400 font-mono-tech">
+          Canonical Fourier Duality &nbsp;•&nbsp;
+          <span class="text-cyan-300">Δx · Δp ≥ ħ / 2</span> &nbsp;•&nbsp;
+          <span class="text-emerald-300">Δx<sub>min</sub> = ħ / (2m · Δv)</span>
+        </p>
+      </div>
+
+      <!-- Regime & Minimum Limit Pill -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 text-xs font-mono-tech">
+          <span class="text-slate-400">ħ/2 =</span>
+          <span class="text-indigo-300 font-semibold">{{ "%.3e"|format(result.heisenberg_limit) }} J·s</span>
+        </div>
+
+        <span class="px-4 py-2 rounded-xl text-xs font-semibold tracking-wide uppercase flex items-center gap-2 border
+          {% if result.regime == 'Quantum Regime' %}
+            bg-cyan-500/10 text-cyan-300 border-cyan-500/30 shadow-[0_0_20px_rgba(34,211,238,0.15)]
+          {% else %}
+            bg-amber-500/10 text-amber-300 border-amber-500/30 shadow-[0_0_20px_rgba(245,158,11,0.15)]
+          {% endif %}">
+          <span class="w-2 h-2 rounded-full {% if result.regime == 'Quantum Regime' %}bg-cyan-400{% else %}bg-amber-400{% endif %}"></span>
+          {{ result.regime }}
+        </span>
+      </div>
+    </div>
+
+    {% if error %}
+      <div class="bg-rose-950/60 border border-rose-500/40 text-rose-200 px-4 py-3 rounded-xl text-sm flex items-center gap-2.5">
+        <span class="text-rose-400 font-bold">!</span>
+        <span>{{ error }}</span>
+      </div>
+    {% endif %}
+
+    <!-- Controls Form -->
+    <form id="simForm" method="POST" action="/" class="space-y-5">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+
+        <!-- Object Selector -->
+        <div class="sub-card rounded-2xl p-4">
+          <label for="objectType" class="block text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2">
+            01. Particle / Object
+          </label>
+          <select id="objectType" name="object_type" onchange="syncMassInput()"
+            class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition">
+            {% for key, (label, mass) in presets.items() %}
+              <option value="{{ key }}" data-mass="{{ mass or '' }}"
+                {% if result.object_key == key %}selected{% endif %}>
+                {{ label }}{% if mass %} ({{ "%.2e"|format(mass) }} kg){% endif %}
+              </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Mass Input -->
+        <div class="sub-card rounded-2xl p-4">
+          <label for="massInput" class="block text-[11px] font-semibold uppercase tracking-widest text-slate-400 mb-2">
+            02. Rest Mass m (kg)
+          </label>
+          <input
+            id="massInput"
+            name="mass_kg"
+            type="text"
+            value="{{ '%.6e'|format(result.mass_kg) }}"
+            {% if result.object_key != 'custom' %}readonly{% endif %}
+            class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm font-mono-tech text-cyan-200 read-only:opacity-65 focus:outline-none focus:border-cyan-400 focus:ring-2 focus:ring-cyan-400/20 transition"
+          />
+        </div>
+
+        <!-- Velocity Uncertainty Input + Quick Chips -->
+        <div class="sub-card rounded-2xl p-4">
+          <div class="flex items-center justify-between mb-2">
+            <label for="deltaVInput" class="block text-[11px] font-semibold uppercase tracking-widest text-slate-400">
+              03. Velocity Spread Δv (m/s)
+            </label>
+            <div class="flex gap-1">
+              {% for preset_v in [250, 500, 1000, 2000] %}
+                <button type="button" onclick="setDeltaV(this.textContent.trim())"
+                  class="px-1.5 py-0.5 text-[10px] font-mono-tech rounded bg-slate-800 hover:bg-cyan-500/20 hover:text-cyan-300 text-slate-400 border border-slate-700/70 transition cursor-pointer">
+                  {{ preset_v }}
+                </button>
+              {% endfor %}
+            </div>
+          </div>
+          <input
+            id="deltaVInput"
+            name="delta_v"
+            type="text"
+            value="{{ result.delta_v }}"
+            class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm font-mono-tech text-emerald-200 focus:outline-none focus:border-emerald-400 focus:ring-2 focus:ring-emerald-400/20 transition"
+          />
+        </div>
+      </div>
+
+      <button type="submit"
+        class="w-full py-3.5 px-6 rounded-2xl font-semibold text-sm tracking-wide text-slate-950 bg-gradient-to-r from-cyan-400 via-sky-400 to-emerald-400 hover:brightness-110 active:scale-[0.995] shadow-[0_10px_30px_-8px_rgba(34,211,238,0.45)] transition cursor-pointer">
+        Synthesize Canonical Wavefunctions &nbsp;→
+      </button>
+    </form>
+
+    <!-- Telemetry Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="sub-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-1 h-full bg-cyan-400"></div>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Position Uncertainty (Δx)</div>
+        <div class="text-xl font-mono-tech font-bold text-cyan-300 mt-1.5">
+          {{ "%.3e"|format(result.min_delta_x) }} <span class="text-xs font-normal text-slate-400">m</span>
+        </div>
+      </div>
+
+      <div class="sub-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-1 h-full bg-emerald-400"></div>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Momentum Uncertainty (Δp)</div>
+        <div class="text-xl font-mono-tech font-bold text-emerald-300 mt-1.5">
+          {{ "%.3e"|format(result.delta_p) }} <span class="text-xs font-normal text-slate-400">kg·m/s</span>
+        </div>
+      </div>
+
+      <div class="sub-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-1 h-full bg-indigo-400"></div>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Uncertainty Product (Δx·Δp)</div>
+        <div class="text-xl font-mono-tech font-bold text-indigo-300 mt-1.5">
+          {{ "%.3e"|format(result.min_delta_x * result.delta_p) }} <span class="text-xs font-normal text-slate-400">J·s</span>
+        </div>
+      </div>
+
+      <div class="sub-card rounded-2xl p-4 relative overflow-hidden">
+        <div class="absolute top-0 left-0 w-1 h-full bg-purple-400"></div>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Physical Regime Scale</div>
+        <div class="text-xs sm:text-sm font-medium text-slate-200 mt-1.5 leading-snug">
+          {{ result.scale_note }}
+        </div>
+      </div>
+    </div>
+
+    <!-- Canonical Dual Plots -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+      <!-- Position Space Plot -->
+      <div class="sub-card rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-cyan-300 tracking-wide flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]"></span>
+              Position Space &nbsp;|&nbsp; |ψ(x)|²
+            </h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Spatial localization probability density</p>
+          </div>
+          <span class="text-[10px] font-mono-tech px-2 py-1 rounded-md bg-cyan-500/10 text-cyan-300 border border-cyan-500/20">
+            LOCKED AXIS
+          </span>
+        </div>
+        <div class="pt-1">
+          <canvas id="posChart" height="175"></canvas>
+        </div>
+      </div>
+
+      <!-- Momentum Space Plot -->
+      <div class="sub-card rounded-2xl p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-emerald-300 tracking-wide flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+              Momentum Space &nbsp;|&nbsp; |φ(p)|²
+            </h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Canonical Fourier-conjugate distribution</p>
+          </div>
+          <span class="text-[10px] font-mono-tech px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+            LOCKED AXIS
+          </span>
+        </div>
+        <div class="pt-1">
+          <canvas id="momChart" height="175"></canvas>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Safe JSON payload for VS Code HTML/JS validation -->
+  <script id="sim-data" type="application/json">
+    {
+      "xLabels": {{ result.x_labels | tojson }},
+      "posPdf": {{ result.pos_pdf | tojson }},
+      "pLabels": {{ result.p_labels | tojson }},
+      "momPdf": {{ result.mom_pdf | tojson }}
+    }
+  </script>
+
+  <script>
+    function syncMassInput() {
+      const select = document.getElementById("objectType");
+      const massInput = document.getElementById("massInput");
+      const selectedOption = select.options[select.selectedIndex];
+      const presetMass = selectedOption.getAttribute("data-mass");
+
+      if (select.value === "custom") {
+        massInput.readOnly = false;
+        massInput.value = "";
+        massInput.placeholder = "e.g. 5e-26";
+        massInput.focus();
+      } else {
+        massInput.readOnly = true;
+        massInput.value = Number(presetMass).toExponential(6);
+      }
+    }
+
+    function setDeltaV(val) {
+      document.getElementById("deltaVInput").value = val;
+      document.getElementById("simForm").submit();
+    }
+
+    const simData = JSON.parse(document.getElementById("sim-data").textContent);
+
+    function buildChart(canvasId, labels, data, datasetLabel, strokeColor, gradTop, gradBottom, xAxisTitle, yAxisTitle) {
+      const ctx = document.getElementById(canvasId).getContext("2d");
+      const gradient = ctx.createLinearGradient(0, 0, 0, 260);
+      gradient.addColorStop(0, gradTop);
+      gradient.addColorStop(1, gradBottom);
+
+      return new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: labels,
+          datasets: [{
+            label: datasetLabel,
+            data: data,
+            borderColor: strokeColor,
+            backgroundColor: gradient,
+            fill: true,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+            borderWidth: 2.5,
+            tension: 0.35
+          }]
+        },
+        options: {
+          responsive: true,
+          interaction: {
+            mode: "index",
+            intersect: false
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: "rgba(15, 23, 42, 0.92)",
+              titleColor: "#e2e8f0",
+              bodyColor: strokeColor,
+              borderColor: "rgba(148, 163, 184, 0.2)",
+              borderWidth: 1,
+              padding: 10,
+              titleFont: { family: "'JetBrains Mono', monospace", size: 11 },
+              bodyFont: { family: "'JetBrains Mono', monospace", size: 12 }
+            }
+          },
+          scales: {
+            x: {
+              title: {
+                display: true,
+                text: xAxisTitle,
+                color: "#94a3b8",
+                font: { family: "'Space Grotesk', sans-serif", size: 11, weight: "500" }
+              },
+              ticks: {
+                color: "#64748b",
+                maxTicksLimit: 5,
+                autoSkip: true,
+                font: { family: "'JetBrains Mono', monospace", size: 10 }
+              },
+              grid: { color: "rgba(30, 41, 59, 0.65)" }
+            },
+            y: {
+              title: {
+                display: true,
+                text: yAxisTitle,
+                color: "#94a3b8",
+                font: { family: "'Space Grotesk', sans-serif", size: 11, weight: "500" }
+              },
+              min: 0,
+              max: 2.5,
+              ticks: {
+                stepSize: 0.5,
+                color: "#64748b",
+                font: { family: "'JetBrains Mono', monospace", size: 10 }
+              },
+              grid: { color: "rgba(30, 41, 59, 0.65)" }
+            }
+          }
+        }
+      });
+    }
+
+    buildChart(
+      "posChart",
+      simData.xLabels,
+      simData.posPdf,
+      "|ψ(x)|²",
+      "#22d3ee",
+      "rgba(34, 211, 238, 0.35)",
+      "rgba(34, 211, 238, 0.0)",
+      "Position Offset x (m)",
+      "Relative Density"
+    );
+
+    buildChart(
+      "momChart",
+      simData.pLabels,
+      simData.momPdf,
+      "|φ(p)|²",
+      "#34d399",
+      "rgba(52, 211, 153, 0.35)",
+      "rgba(52, 211, 153, 0.0)",
+      "Momentum Offset p (kg·m/s)",
+      "Relative Density"
+    );
+  </script>
+</body>
+</html>
